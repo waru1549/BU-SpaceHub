@@ -7,6 +7,7 @@ const TOOL_LABEL = {
   get_system_summary: 'สรุปตัวเลขของระบบ',
   get_maintenance_overview: 'ภาพรวมงานแจ้งซ่อม',
   get_monthly_trend: 'แนวโน้มรายเดือน',
+  prepare_maintenance_request: 'เตรียมคำขอแจ้งซ่อม (รอผู้ใช้ยืนยัน)',
 };
 
 // หลักฐานที่มาของคำตอบ: เครื่องมือที่ AI เรียก, view ที่อ่าน, SQL ที่รันจริง, จำนวนแถว

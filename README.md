@@ -31,13 +31,13 @@ database/  SQL ทั้งหมด (crms_full_build.sql = รวมทุก�
   seed_data.sql              ข้อมูลจำลอง
   views.sql                  วิวพื้นฐาน
   analysis_queries.sql       คิวรีวิเคราะห์ Q1–Q16
-  migrations/                002–013 และไฟล์ทดสอบ *_test.sql
+  migrations/                002–014 และไฟล์ทดสอบ *_test.sql
 docs/      เอกสารประกอบ (ER diagram, สคริปต์ตรวจ Chat)
 ```
 
 ## 3. ฐานข้อมูล
 
-- **22 ตาราง**, **28 วิว** (วิวทั้งหมดใช้ `security_invoker = true`), 23 ฟังก์ชัน PL/pgSQL
+- **23 ตาราง**, **28 วิว** (วิวทั้งหมดใช้ `security_invoker = true`), 27 ฟังก์ชัน PL/pgSQL
 - ตารางหลักทุกตารางมีข้อมูลจำลองไม่น้อยกว่า 30 แถว เช่น `users` 35, `resources` 38, `room_bookings` 41, `printer_bookings` 34, `equipment_bookings` 53, `maintenance_bookings` 34, `fines` 30
 - ตาราง `users` เป็นตารางกลางที่ทุกโมดูลอ้างอิง (`room_bookings`, `printer_bookings`, `equipment_bookings`, `maintenance_bookings`, `chat_logs`) และผูกกับ Supabase Auth ผ่าน `users.auth_user_id → auth.users(id)`
 - กติกาที่ต้องเป็น atomic (จองซ้อน, เกินจำนวน, เปลี่ยนสถานะ, เปลี่ยน role) ทำใน PL/pgSQL; ฟังก์ชันถูก `REVOKE` จาก PUBLIC/anon/authenticated และ `GRANT` ให้ `service_role` เท่านั้น (BE เป็นผู้เรียก)
@@ -49,7 +49,7 @@ docs/      เอกสารประกอบ (ER diagram, สคริปต�
 1. สร้างโปรเจกต์ Supabase ใหม่ (หรือใช้ฐานข้อมูลที่ยอมให้ล้างได้)
 2. เปิด **SQL Editor** แล้วรัน `database/crms_full_build.sql` ทั้งไฟล์
    - ⚠️ ไฟล์นี้ `DROP` และ `TRUNCATE` ข้อมูลเดิมก่อนใส่ข้อมูลจำลอง ห้ามรันบนฐานข้อมูลที่มีข้อมูลจริง
-   - ไฟล์นี้คือ schema → seed → views → migrations 002–013 ต่อกันตามลำดับ (ทดสอบแล้วบนฐานข้อมูลว่างโดยไม่มี error)
+   - ไฟล์นี้คือ schema → seed → views → migrations 002–014 ต่อกันตามลำดับ (ทดสอบแล้วบนฐานข้อมูลว่างโดยไม่มี error)
 3. ช่วงเวลาจองสาธิต (003, 005) นับจากวันที่รัน (14 วันข้างหน้า) ถ้าเลยช่วงนั้น ให้ Admin สร้างใหม่จากหน้า **จัดการทรัพยากร → ตารางเวลา**
 
 ### ชุดทดสอบฐานข้อมูล
@@ -64,6 +64,7 @@ docs/      เอกสารประกอบ (ER diagram, สคริปต�
 | `migrations/011_test.sql` | 14 | AI Chat |
 | `migrations/012_test.sql` | 40 | Admin จัดการทรัพยากร |
 | `migrations/013_test.sql` | 17 | Admin จัดการผู้ใช้ |
+| `migrations/014_test.sql` | 12 | แจ้งซ่อมผ่านแชต AI |
 
 ## 4. ฟีเจอร์ตามบทบาท
 
@@ -86,6 +87,7 @@ docs/      เอกสารประกอบ (ER diagram, สคริปต�
 - Tool อ่านได้เฉพาะวิว `v_ai_*` ที่ไม่มีข้อมูลส่วนบุคคล (ไม่มี text-to-SQL อิสระ)
 - ทุกคำตอบแสดง **หลักฐาน**: ชื่อ Tool, วิวที่ใช้, SQL ที่เทียบเท่า, จำนวนแถว และตารางผลลัพธ์
 - จำกัด 10 ข้อความ/นาที/IP และบันทึกลงตาราง `chat_logs` (IP ถูกแฮช)
+- **แจ้งซ่อมผ่านแชต** (ต้องล็อกอิน): AI เก็บข้อมูลที่ขาด แล้วเรียก Tool `prepare_maintenance_request` เพื่อ *เตรียม* คำขอ (บันทึกใน `chat_pending_actions` หมดอายุ 10 นาที ใช้ได้ครั้งเดียว) จากนั้น **ผู้ใช้ต้องกดปุ่ม "ยืนยันแจ้งซ่อม" เอง** ระบบจึงเรียก `fn_maintenance_create_booking` ตัวเดิม (กติกาเดียวกับหน้าแจ้งซ่อม) — AI สร้างรายการเองไม่ได้ และแก้ไขเนื้อหาหลังแสดงตัวอย่างไม่ได้
 - คิวรีวิเคราะห์ที่เลือกนำเสนอทั้งบน Dashboard และผ่าน Chat ตามข้อกำหนด: Q3 (อุปกรณ์ค้างคืน), Q10 (ทรัพยากรที่ซ่อมซ้ำ), Q12 (แนวโน้มรายเดือนแยกโมดูล)
 
 ## 6. รันบนเครื่องตัวเอง
@@ -125,6 +127,7 @@ npm run dev
 | Dashboard | `/dashboard/*` | ล็อกอิน |
 | ห้อง / เครื่องพิมพ์ / อุปกรณ์ / แจ้งซ่อม | `/rooms`, `/printers`, `/equipment`, `/maintenance` | USER (จอง/ยืม/แจ้ง), STAFF/ADMIN (จัดการคำขอ) |
 | AI Chat | `/chat` (`/suggestions`, `/whoami`) | สาธารณะ (ผูกผู้ใช้ถ้ามี token) |
+| ยืนยัน/ยกเลิกคำขอจากแชต | `POST /chat/actions/:id/confirm`, `POST /chat/actions/:id/cancel` | ล็อกอิน (เจ้าของคำขอเท่านั้น) |
 | Admin ทรัพยากร | `/admin/resources` (+ `/options`, `/:id/schedules`, `/:id/schedules/generate`, …) | ADMIN |
 | Admin ผู้ใช้ | `/admin/users` (+ `/options`, `PUT /:id/role`, `PUT /:id/status`) | ADMIN |
 

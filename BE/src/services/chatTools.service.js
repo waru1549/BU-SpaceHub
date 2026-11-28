@@ -1,4 +1,5 @@
 import * as repo from '../repositories/chat.repository.js';
+import { prepareMaintenance } from './chatActions.service.js';
 
 // ---------------------------------------------------------------------------
 // เครื่องมือ (Tool) ที่ AI เรียกได้ — whitelist เท่านั้น: ทุกตัวอ่านจาก view/ตารางที่ไม่มีข้อมูลส่วนบุคคล
@@ -207,6 +208,26 @@ const TOOLS = {
       return { data: rows, queries: [{ view: 'v_ai_monthly_trend', sql, rows: rows.length }] };
     },
   },
+  // ---- เขียนข้อมูล (เฉพาะ "เตรียม" คำขอ): ผู้ใช้ต้องกดยืนยันเองในหน้าแชตก่อนจึงสร้างงานซ่อมจริง ----
+  prepare_maintenance_request: {
+    description: 'เตรียมคำขอแจ้งซ่อมให้ผู้ใช้ตรวจและกดยืนยันเอง (ยังไม่ส่งเรื่องจริง) ใช้เมื่อผู้ใช้ต้องการแจ้งซ่อมและให้ข้อมูลครบแล้วเท่านั้น: ต้องมีรหัสทรัพยากร (จาก list_resources) หรือสถานที่ พร้อมหัวข้อและอาการ ผู้ใช้ต้องล็อกอิน',
+    parameters: {
+      type: 'object',
+      properties: {
+        resource_code: { type: 'string', description: 'รหัสทรัพยากรที่ได้จาก list_resources เช่น RM-301 (ถ้าไม่ทราบให้ละไว้แล้วใช้ location)' },
+        location: { type: 'string', description: 'สถานที่ เช่น อาคาร A ชั้น 2 หน้าห้อง 204 (ใช้เมื่อไม่มีรหัสทรัพยากร)' },
+        title: { type: 'string', description: 'หัวข้อสั้น ๆ 3-255 ตัวอักษร เช่น แอร์ไม่เย็น' },
+        description: { type: 'string', description: 'อาการที่ผู้ใช้บอก อย่างน้อย 10 ตัวอักษร ห้ามแต่งเพิ่มเอง' },
+      },
+      required: ['title', 'description'],
+    },
+    async run(args, ctx) {
+      if (!ctx?.user?.userId) {
+        return { data: { status: 'LOGIN_REQUIRED', message: 'ต้องเข้าสู่ระบบก่อนจึงจะแจ้งซ่อมผ่านแชตได้ ให้แจ้งผู้ใช้ให้ล็อกอินแล้วกลับมาคุยต่อ' }, queries: [] };
+      }
+      return prepareMaintenance(ctx.user, ctx.sessionId, args);
+    },
+  },
 };
 
 export const TOOL_NAMES = Object.keys(TOOLS);
@@ -230,12 +251,12 @@ export const toolDefinitions = TOOL_NAMES.map((name) => ({
 }));
 
 // เรียก tool ตามชื่อ: ชื่อที่ไม่อยู่ใน whitelist จะถูกปฏิเสธ (ใช้ Object.hasOwn กัน __proto__/constructor)
-export const executeTool = async (name, args) => {
+export const executeTool = async (name, args, ctx = {}) => {
   if (!Object.hasOwn(TOOLS, name)) {
     return { data: { error: `ไม่มีเครื่องมือชื่อ ${String(name).slice(0, 40)}` }, queries: [] };
   }
   const raw = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
   // ตัด null/undefined ออก: ถือว่าไม่ได้ระบุพารามิเตอร์นั้น
   const safeArgs = Object.fromEntries(Object.entries(raw).filter(([, v]) => v !== null && v !== undefined));
-  return TOOLS[name].run(safeArgs);
+  return TOOLS[name].run(safeArgs, ctx);
 };

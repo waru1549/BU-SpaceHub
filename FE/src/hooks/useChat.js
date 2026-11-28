@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { askChat } from '../services/chat.service.js';
+import { askChat, cancelChatAction, confirmChatAction } from '../services/chat.service.js';
 
 export const MAX_QUESTION = 500;
 const HISTORY_LIMIT = 6;
@@ -55,7 +55,10 @@ export function useChat() {
       }
       setMessages((prev) => [
         ...prev,
-        { id: uid(), role: 'assistant', content: res.answer, evidence: res.evidence ?? [], refused: Boolean(res.refused) },
+        {
+          id: uid(), role: 'assistant', content: res.answer, evidence: res.evidence ?? [], refused: Boolean(res.refused),
+          action: res.action ?? null, actionState: res.action ? { status: 'pending' } : null,
+        },
       ]);
     } catch (err) {
       setMessages((prev) => [
@@ -79,11 +82,41 @@ export function useChat() {
     send(question);
   }, [send]);
 
+  // การ์ดยืนยันคำขอที่ AI เตรียมไว้ (เช่น แจ้งซ่อม): สถานะ pending -> working -> done | cancelled | error
+  const patchAction = (id, actionState) =>
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, actionState } : m)));
+
+  const confirmAction = useCallback(async (id) => {
+    const msg = messagesRef.current.find((m) => m.id === id);
+    if (!msg?.action || msg.actionState?.status === 'working') return;
+    patchAction(id, { status: 'working' });
+    try {
+      const result = await confirmChatAction(msg.action.action_id);
+      patchAction(id, { status: 'done', result });
+    } catch (err) {
+      // ค้างรอยืนยันต่อได้ถ้าเป็นข้อผิดพลาดชั่วคราว (เช่น ต้องล็อกอิน) | หมดอายุ/ยืนยันแล้ว ปุ่มจะถูกปิด
+      const final = [404, 409, 410].includes(err.status);
+      patchAction(id, { status: final ? 'error' : 'pending', error: err.message || 'ยืนยันไม่สำเร็จ' });
+    }
+  }, []);
+
+  const cancelAction = useCallback(async (id) => {
+    const msg = messagesRef.current.find((m) => m.id === id);
+    if (!msg?.action || msg.actionState?.status === 'working') return;
+    patchAction(id, { status: 'working' });
+    try {
+      await cancelChatAction(msg.action.action_id);
+      patchAction(id, { status: 'cancelled' });
+    } catch (err) {
+      patchAction(id, { status: 'error', error: err.message || 'ยกเลิกไม่สำเร็จ' });
+    }
+  }, []);
+
   const reset = useCallback(() => {
     sessionRef.current = uid();
     saveSession(sessionRef.current);
     setMessages([]);
   }, []);
 
-  return { messages, loading, send, retry, reset };
+  return { messages, loading, send, retry, reset, confirmAction, cancelAction };
 }

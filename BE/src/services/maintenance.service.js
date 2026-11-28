@@ -5,7 +5,7 @@ import * as repo from '../repositories/maintenance.repository.js';
 import { buildMeta, parseFilters, parsePagination } from '../utils/pagination.js';
 import { toPositiveInt, toText } from '../utils/validate.js';
 
-const CREATE_ERRORS = {
+export const CREATE_ERRORS = {
   INVALID_TITLE: [400, 'หัวข้อต้องยาว 3-255 ตัวอักษร'],
   DESCRIPTION_REQUIRED: [400, 'กรุณาอธิบายอาการอย่างน้อย 10 ตัวอักษร'],
   TARGET_REQUIRED: [400, 'กรุณาเลือกทรัพยากรหรือระบุสถานที่'],
