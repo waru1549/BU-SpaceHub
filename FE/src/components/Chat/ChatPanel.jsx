@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Bot, Send, Trash2 } from 'lucide-react';
 import RichText from './RichText.jsx';
 import EvidencePanel from './EvidencePanel.jsx';
+import ActionCard from './ActionCard.jsx';
 import { MAX_QUESTION } from '../../hooks/useChat.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { getSuggestions } from '../../services/chat.service.js';
@@ -14,7 +15,7 @@ const FALLBACK_SUGGESTIONS = [
 
 const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600';
 
-function Bubble({ message, onRetry }) {
+function Bubble({ message, onRetry, onConfirm, onCancel }) {
   if (message.role === 'user') {
     return (
       <li className="flex justify-end">
@@ -46,6 +47,14 @@ function Bubble({ message, onRetry }) {
             </button>
           )}
         </div>
+        {!message.error && message.action && (
+          <ActionCard
+            action={message.action}
+            state={message.actionState}
+            onConfirm={() => onConfirm(message.id)}
+            onCancel={() => onCancel(message.id)}
+          />
+        )}
         {!message.error && <EvidencePanel evidence={message.evidence} />}
       </div>
     </li>
@@ -54,7 +63,7 @@ function Bubble({ message, onRetry }) {
 
 // แผงแชต (ใช้ทั้งหน้า /chat และปุ่มลอย) | chat = ผลจาก useChat()
 export default function ChatPanel({ chat, autoFocus = false }) {
-  const { messages, loading, send, retry, reset } = chat;
+  const { messages, loading, send, retry, reset, confirmAction, cancelAction } = chat;
   const [text, setText] = useState('');
   const endRef = useRef(null);
   const inputRef = useRef(null);
@@ -92,7 +101,7 @@ export default function ChatPanel({ chat, autoFocus = false }) {
               </span>
               <p className="rounded-2xl rounded-tl-md border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-800">
                 สวัสดีครับ ผมน้องสเปซ ผู้ช่วย AI ของ BU SpaceHub ถามเรื่องห้อง เครื่องพิมพ์ 3D อุปกรณ์ที่ว่าง สถิติการใช้งาน
-                สถานะงานแจ้งซ่อมภาพรวม หรือกฎการใช้งานได้เลยครับ (ผมอ่านข้อมูลสรุปได้อย่างเดียว และไม่แสดงข้อมูลส่วนบุคคล)
+                สถานะงานแจ้งซ่อมภาพรวม หรือกฎการใช้งานได้เลยครับ และช่วยเตรียมคำขอแจ้งซ่อมให้ได้ (ต้องเข้าสู่ระบบ และคุณเป็นคนกดยืนยันเอง) ผมไม่แสดงข้อมูลส่วนบุคคลครับ
               </p>
             </div>
             <div>
@@ -116,7 +125,7 @@ export default function ChatPanel({ chat, autoFocus = false }) {
         ) : (
           <ul role="log" aria-live="polite" aria-relevant="additions" aria-label="บทสนทนากับผู้ช่วย AI" className="space-y-4">
             {messages.map((m) => (
-              <Bubble key={m.id} message={m} onRetry={retry} />
+              <Bubble key={m.id} message={m} onRetry={retry} onConfirm={confirmAction} onCancel={cancelAction} />
             ))}
           </ul>
         )}
